@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+runs/**/last.pt
+runs/**/*.log
+runs/**/stdout*
+alphago/csrc/*.dylib
+alphago/csrc/*.so
+.DS_Store
+.pytest_cache/
