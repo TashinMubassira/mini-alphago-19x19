@@ -102,6 +102,7 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--clip", type=float, default=5.0)
     ap.add_argument("--hours", type=float, default=6.0)
+    ap.add_argument("--iters", type=int, default=10**9, help="max iterations")
     ap.add_argument("--pool-every", type=int, default=20)
     ap.add_argument("--eval-every", type=int, default=10)
     ap.add_argument("--eval-games", type=int, default=128)
@@ -121,7 +122,7 @@ def main():
     t0 = time.time()
     it = 0
     log = open(out / "log.jsonl", "a")
-    while time.time() - t0 < args.hours * 3600:
+    while time.time() - t0 < args.hours * 3600 and it < args.iters:
         it += 1
         t_it = time.time()
         opp_path = pool[int(rng.integers(0, len(pool)))]
