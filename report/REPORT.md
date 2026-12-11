@@ -265,7 +265,7 @@ for training and about 3,000 positions/s for batched inference.
   of a policy-gradient minibatch through the network at once. The activations exceeded the
   laptop's 16 GB of unified memory, and the OS started swapping: 663 s per iteration instead of
   ~60 s. Accumulating gradients over 512-position chunks computes the identical update and made
-  RL 11× faster. The failed run is kept in `runs/rl_attempt1_oom` (not in git).
+  RL 11× faster. The log of the failed run is kept in `runs/rl_attempt1_oom/log.jsonl`.
 - **Budget by wall-clock time, not steps.** Cosine schedules defined over a time budget
   rather than a step count, resumable checkpoints, and a staged driver with completion markers
   let the run be re-planned mid-way: the budget was compressed from 30 h to 5 h after the first
