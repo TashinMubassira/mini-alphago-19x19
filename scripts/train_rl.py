@@ -59,7 +59,7 @@ def collect(learner_ev, opp_ev, n_games, rng):
     return data, z, learner_won, scores
 
 
-def policy_update(net, opt, data, z, n_games, minibatches, device, rng, clip):
+def policy_update(net, opt, data, z, n_games, minibatches, device, rng, clip, chunk=512):
     games = np.array(data["game"])
     order = rng.permutation(n_games)
     splits = np.array_split(order, minibatches)
@@ -69,25 +69,29 @@ def policy_update(net, opt, data, z, n_games, minibatches, device, rng, clip):
         sel = np.flatnonzero(np.isin(games, gset))
         if len(sel) == 0:
             continue
-        bufs = np.stack([data["boards"][i] for i in sel])
-        bds = [Board(b) for b in bufs]
-        feats = features_batch(bds)
-        k = int(rng.integers(0, 8))
-        x = apply_sym(torch.from_numpy(feats), k).contiguous().to(device)
-        perm = PERMS[k]
-        a = perm[torch.tensor([data["moves"][i] for i in sel])].to(device)
-        mask = torch.from_numpy(np.stack([data["masks"][i] for i in sel]))
-        mask = mask[:, torch.argsort(perm)].to(device)  # mask in transformed coordinates
-        zt = torch.tensor(z[games[sel]], dtype=torch.float32, device=device)
-        logits, _, _ = net(x)
-        logits = logits.masked_fill(~mask, -1e9)
-        logp = F.log_softmax(logits, dim=1).gather(1, a[:, None]).squeeze(1)
-        loss = -(zt * logp).sum() / len(gset)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        k = int(rng.integers(0, 8))
+        perm = PERMS[k]
+        inv = torch.argsort(perm)
+        tot_loss, tot_nll = 0.0, 0.0
+        # gradient accumulation in chunks: a 3k-position batch would not fit in 16 GB
+        for c0 in range(0, len(sel), chunk):
+            cs = sel[c0:c0 + chunk]
+            bds = [Board(data["boards"][i]) for i in cs]
+            x = apply_sym(torch.from_numpy(features_batch(bds)), k).contiguous().to(device)
+            a = perm[torch.tensor([data["moves"][i] for i in cs])].to(device)
+            mask = torch.from_numpy(np.stack([data["masks"][i] for i in cs]))[:, inv].to(device)
+            zt = torch.tensor(z[games[cs]], dtype=torch.float32, device=device)
+            logits, _, _ = net(x)
+            logits = logits.masked_fill(~mask, -1e9)
+            logp = F.log_softmax(logits, dim=1).gather(1, a[:, None]).squeeze(1)
+            loss = -(zt * logp).sum() / len(gset)
+            loss.backward()
+            tot_loss += loss.item()
+            tot_nll += -logp.sum().item()
         gn = torch.nn.utils.clip_grad_norm_(net.parameters(), clip)
         opt.step()
-        stats.append((loss.item(), gn.item(), -logp.mean().item()))
+        stats.append((tot_loss, gn.item(), tot_nll / len(sel)))
     s = np.array(stats)
     return {"pg_loss": float(s[:, 0].mean()), "grad_norm": float(s[:, 1].mean()),
             "nll": float(s[:, 2].mean())}
