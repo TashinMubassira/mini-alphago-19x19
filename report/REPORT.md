@@ -1,7 +1,8 @@
 # Reproducing AlphaGo on a full 19×19 board with a single laptop
 
 **CSE 542: Big Data (Stony Brook University), bonus assignment**
-Code: this repository. All numbers below come from the logs in `runs/` and `eval/`, produced by
+
+Code: <https://github.com/TashinMubassira/mini-alphago-19x19>. All numbers below come from the logs in `runs/` and `eval/`, produced by
 `scripts/pipeline_fast.sh`. The two MCTS head-to-head matches in §4.5 were run afterwards with
 `scripts/match.py` (players and results are recorded in each `eval/*/summary.json`).
 
@@ -84,6 +85,7 @@ encoding, consistency of the symmetry transformations with the rules engine, and
 A residual tower (AlphaGo Zero style) replaces AlphaGo's plain 13-layer CNN: a 3×3 stem, then
 **6 residual blocks × 96 channels**, where every third block adds a KataGo-style global-pooling
 bias. Heads:
+
 - **policy**: 362 logits (361 points plus pass)
 - **value**: tanh scalar
 - **ownership**: auxiliary per-point tanh, used only when training the value network
@@ -219,6 +221,7 @@ loses. GNU Go resigned in 26 of the 38 games it lost to the main system. The SGF
 
 **What reproduced.** The qualitative structure of AlphaGo's results holds at 19×19 on a
 laptop budget:
+
 1. A convolutional policy trained on strong human games already plays well: 90% against GNU Go
    with no search at all.
 2. A value network trained on self-play positions from the SL → random → RL recipe beats the
@@ -238,6 +241,7 @@ mostly run on the CPU in parallel with GPU training). Throughput on the M4 GPU: 
 for training and about 3,000 positions/s for batched inference.
 
 ### Deviations from the paper and why
+
 - **Network size and training budget** are the dominant difference: 1M parameters trained for 2
   hours, compared with about 4M parameters trained for weeks on 50 GPUs. Every other stage runs at
   the full 19×19 board size.
@@ -252,6 +256,7 @@ for training and about 3,000 positions/s for batched inference.
   and KataGo (Eric Jang also found ResNets work best at low budgets).
 
 ### Lessons
+
 - **Engineering is the bottleneck, not the algorithm.** As Jang notes, the important steps are a
   correct, fast rules engine and a well-tested data path. A first smoke test exposed a
   struct-padding mismatch between the C board and its Python view (the ko field sits one byte
@@ -282,6 +287,7 @@ bash scripts/pipeline.sh        # full-length run (~30 h on an M4); pipeline_fas
 Play the bot in Sabaki through GTP: `scripts/gtp_engine.py` (see the README).
 
 ## References
+
 - D. Silver et al. *Mastering the game of Go with deep neural networks and tree search.* Nature 529 (2016).
 - D. Silver et al. *Mastering the game of Go without human knowledge.* Nature 550 (2017).
 - D. J. Wu. *Accelerating Self-Play Learning in Go* (KataGo), arXiv:1902.10565 (2019).
