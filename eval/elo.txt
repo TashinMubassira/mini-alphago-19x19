@@ -1,0 +1,7 @@
+player                                                                    Elo  95% CI
+mcts:p=runs/sl/best.pt,v=runs/sl/best.pt,sims=400                        1162  [1019, 1415]
+mcts:p=runs/sl/best.pt,v=runs/value/best.pt,sims=400                     1142  [934, 1469]
+policy:runs/sl/best.pt                                                    717  [629, 801]
+policy:runs/rl/final.pt                                                   607  [525, 697]
+gnugo:10                                                                  431  [431, 431]
+random                                                                    104  [7, 235]

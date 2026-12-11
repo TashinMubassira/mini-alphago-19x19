@@ -1,0 +1,7 @@
+{
+ "a": "mcts:p=runs/sl/best.pt,v=runs/value/best.pt,sims=400",
+ "b": "mcts:p=runs/sl/best.pt,v=runs/sl/best.pt,sims=400",
+ "games": 20,
+ "a_wins": 11,
+ "a_winrate": 0.55
+}

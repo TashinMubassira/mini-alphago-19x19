@@ -1,0 +1,7 @@
+{
+ "a": "mcts:p=runs/sl/best.pt,v=runs/sl/best.pt,sims=400",
+ "b": "gnugo:10",
+ "games": 24,
+ "a_wins": 24,
+ "a_winrate": 1.0
+}

@@ -1,0 +1,7 @@
+{
+ "a": "random",
+ "b": "policy:runs/sl/best.pt",
+ "games": 10,
+ "a_wins": 0,
+ "a_winrate": 0.0
+}

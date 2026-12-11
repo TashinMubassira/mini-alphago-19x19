@@ -1,0 +1,2 @@
+{"iter": 1, "hours": 0.18415258751975166, "opponent": "best.pt", "win_rate_vs_opp": 0.46875, "positions": 25565, "avg_len": 399.453125, "play_s": 40.4, "iter_s": 663.0, "pg_loss": -39.07972264289856, "grad_norm": 142.06014823913574, "nll": 2.023022159934044, "win_rate_vs_sl": 0.484375}
+{"iter": 2, "hours": 0.3529564983314938, "opponent": "best.pt", "win_rate_vs_opp": 0.5078125, "positions": 25239, "avg_len": 394.359375, "play_s": 28.8, "iter_s": 596.5, "pg_loss": 2.0922004878520966, "grad_norm": 147.42951583862305, "nll": 2.007633924484253}

@@ -1,0 +1,7 @@
+{
+ "a": "mcts:p=runs/sl/best.pt,v=runs/sl/best.pt,sims=400",
+ "b": "policy:runs/sl/best.pt",
+ "games": 20,
+ "a_wins": 20,
+ "a_winrate": 1.0
+}

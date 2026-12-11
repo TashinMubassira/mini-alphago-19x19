@@ -2,7 +2,8 @@
 
 **CSE 542: Big Data (Stony Brook University), bonus assignment**
 Code: this repository. All numbers below come from the logs in `runs/` and `eval/`, produced by
-`scripts/pipeline_fast.sh`.
+`scripts/pipeline_fast.sh`. The two MCTS head-to-head matches in §4.5 were run afterwards with
+`scripts/match.py` (players and results are recorded in each `eval/*/summary.json`).
 
 ## 1. Goal and summary
 
@@ -186,9 +187,28 @@ both networks.
 |---|---|
 | MCTS + value network vs GNU Go | **38 / 40 (95%)**; 19/20 as Black, 19/20 as White |
 | MCTS + SL value head vs GNU Go | **24 / 24 (100%)** |
-H2H_ROWS
+| MCTS + value network vs MCTS + SL value head (head-to-head) | 11 / 20 (55%): no significant difference |
+| MCTS + SL value head vs SL policy without search | **20 / 20 (100%)** |
 
-ELO_TABLE
+Elo ratings from all 294 evaluation games (Bradley–Terry maximum likelihood, the model behind
+BayesElo, with a weak prior; 95% bootstrap intervals), anchored like the AlphaGo paper at
+**GNU Go 3.8 level 10 = 431**:
+
+| Agent | Elo | 95% CI |
+|---|---|---|
+| MCTS (400 sims) + SL policy prior + SL value head | **1162** | [1019, 1415] |
+| MCTS (400 sims) + SL policy prior + value network | **1142** | [934, 1469] |
+| SL policy, no search | 717 | [629, 801] |
+| RL policy, no search | 607 | [525, 697] |
+| GNU Go 3.8, level 10 (anchor) | 431 | — |
+| Random legal moves | 104 | [7, 235] |
+
+Search adds roughly **+430 Elo** over the raw policy, and the policy network is roughly **+290 Elo**
+above GNU Go. The two MCTS variants are statistically tied. Their head-to-head was 11–9 and both
+nearly always beat GNU Go, so their wide intervals reflect a ceiling effect: a stronger reference
+opponent (e.g. Pachi or Fuego) would be needed to separate them. On the paper's scale, Fuego was
+rated 1148 and Pachi 1298 (Ext. Data Table 6). We did not play those programs, so we make no claim
+of equivalence; the numbers are given only to locate the scale.
 
 Search turns a policy that already beats GNU Go 90% of the time into one that almost never
 loses. GNU Go resigned in 26 of the 38 games it lost to the main system. The SGF files of every game are in
@@ -213,7 +233,7 @@ ran 10,000 iterations of 128 games; we ran 27. The training-time win rate (sampl
 driver (`scripts/pipeline.sh`, about 30 h on this laptop) is included for a longer run.
 
 **Where the compute went.** About 2 h on the SL network, 0.5 h each on RL and value-data generation,
-0.3 h on value training, and about 1.5 h on evaluation (about 300 evaluation games, 144 of them against GNU Go,
+0.3 h on value training, and about 1.5 h on evaluation (294 evaluation games, 144 of them against GNU Go,
 mostly run on the CPU in parallel with GPU training). Throughput on the M4 GPU: about 600 positions/s
 for training and about 3,000 positions/s for batched inference.
 
@@ -241,6 +261,11 @@ for training and about 3,000 positions/s for batched inference.
 - **Hand-crafted features buy a lot of sample efficiency.** The SL network reached 38.5%
   validation accuracy after just 56k positions (one minute of training), largely because the
   liberty, capture and ladder planes encode tactics the network would otherwise have to learn.
+- **Memory, not FLOPs, was the surprise bottleneck.** The first RL run fed all ~3,200 positions
+  of a policy-gradient minibatch through the network at once. The activations exceeded the
+  laptop's 16 GB of unified memory, and the OS started swapping: 663 s per iteration instead of
+  ~60 s. Accumulating gradients over 512-position chunks computes the identical update and made
+  RL 11× faster. The failed run is kept in `runs/rl_attempt1_oom` (not in git).
 - **Budget by wall-clock time, not steps.** Cosine schedules defined over a time budget
   rather than a step count, resumable checkpoints, and a staged driver with completion markers
   let the run be re-planned mid-way: the budget was compressed from 30 h to 5 h after the first
