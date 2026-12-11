@@ -1,0 +1,7 @@
+{
+ "a": "policy:runs/sl/best.pt",
+ "b": "gnugo:10",
+ "games": 40,
+ "a_wins": 36,
+ "a_winrate": 0.9
+}

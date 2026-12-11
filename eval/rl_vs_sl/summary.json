@@ -1,0 +1,7 @@
+{
+ "a": "policy:runs/rl/final.pt",
+ "b": "policy:runs/sl/best.pt",
+ "games": 100,
+ "a_wins": 36,
+ "a_winrate": 0.36
+}

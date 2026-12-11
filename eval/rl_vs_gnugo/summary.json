@@ -1,0 +1,7 @@
+{
+ "a": "policy:runs/rl/final.pt",
+ "b": "gnugo:10",
+ "games": 40,
+ "a_wins": 28,
+ "a_winrate": 0.7
+}
