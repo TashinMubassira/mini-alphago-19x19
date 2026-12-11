@@ -21,7 +21,16 @@ implementation of the **original AlphaGo pipeline**, sized for one Apple M4 lapt
 5. **Evaluation**: games against GNU Go 3.8 (level 10), with Elo ratings anchored exactly as in
    the AlphaGo paper (GNU Go level 10 = 431 Elo).
 
-RESULTS_SUMMARY
+**Headline results** (all on the full 19×19 board, komi 7.5):
+
+| Agent | Result |
+|---|---|
+| SL policy network, move prediction on 30,000 held-out KGS positions | **48.9%** top-1 (**49.7%** with 8-symmetry averaging), **83.1%** top-5; AlphaGo: 57.0% |
+| SL policy network alone (no search) vs GNU Go 3.8 level 10 | **36 / 40 wins (90%)** |
+| Full system (SL policy prior + value network + 400-simulation MCTS) vs GNU Go | **38 / 40 wins (95%)** |
+| Value network vs the SL net's KGS-trained value head (held-out self-play) | MSE **0.558 vs 0.629**, winner predicted correctly in **78.7% vs 77.3%** of positions |
+| RL policy vs SL policy (greedy play, 100 games) | 36 / 100: RL did **not** improve greedy play within its 27-iteration budget (see §4.3) |
+
 
 The whole pipeline ran in about **five hours of wall-clock time** on the laptop. AlphaGo's ran for
 weeks on 50 GPUs. The board size and every algorithmic stage are the paper's; the main reductions
@@ -86,9 +95,9 @@ have meant seeing less than half the data in the time available.
 
 | Stage | AlphaGo | This work |
 |---|---|---|
-| SL policy | SGD, 340M steps, 50 GPUs, 3 weeks | SGD + Nesterov, batch 256, lr 0.05 with a cosine schedule fitted to a **2 h** budget, weight decay 1e-4; auxiliary value loss (weight 0.25) on standard-komi games |
-| RL policy | 10,000 minibatches × 128 games; opponent pool updated every 500 iterations; REINFORCE with z = ±1 | RL_ITERS iterations × 128 games (RL_GAMES games); pool updated every 10 iterations; REINFORCE with z = ±1, 8 updates per iteration, lr 5e-4, gradient clipping 5 |
-| Value data | 30M positions, one per game; U ~ unif{1,450} | VALUE_GAMES games, U ~ unif{1,350}; the s_{U+1} position plus 7 later positions per game (VALUE_POS positions) |
+| SL policy | SGD, 340M steps, 50 GPUs, 3 weeks | SGD + Nesterov, batch 256, lr 0.05 with a cosine schedule fitted to a **2 h** budget (16,474 steps = 4.2M positions, i.e. 15% of one epoch), weight decay 1e-4; auxiliary value loss (weight 0.25) on standard-komi games |
+| RL policy | 10,000 minibatches × 128 games; opponent pool updated every 500 iterations; REINFORCE with z = ±1 | **27 iterations × 128 games (3,456 games, 30 min)**; pool updated every 10 iterations; REINFORCE with z = ±1, 8 updates per iteration, lr 5e-4, gradient clipping 5 |
+| Value data | 30M positions, one per game; U ~ unif{1,450} | **7,167 games** (30 min), U ~ unif{1,350}; the s_{U+1} position plus up to 7 later positions per game (**42,589 positions**) |
 | Value net | trained from scratch, MSE | initialised from the SL net; MSE + 0.5 × ownership MSE; 5% of games held out |
 | Search | APV-MCTS, c_puct = 5, λ = 0.5 (value net + rollouts), 40 search threads | batched PUCT MCTS, c_puct = 1.5, **λ = 0** (value net only), 400 simulations per move, 16 leaves per batch with virtual loss, tree reuse |
 
@@ -100,11 +109,113 @@ with Tromp–Taylor rules (komi 7.5). Matches against GNU Go are scored by GNU G
 
 ## 4. Results
 
-RESULTS_SECTIONS
+### 4.1 Stage 1: SL policy network (move prediction)
+
+![SL accuracy](figures/sl_accuracy.png)
+
+Accuracy on 30,000 positions sampled from the 1,412 held-out KGS games (95% CI ±0.6 points):
+
+| Network | top-1 | top-3 | top-5 | top-1, moves 0–29 | 30–99 | 100–199 | 200+ |
+|---|---|---|---|---|---|---|---|
+| SL policy, single pass | **48.9%** | 72.8% | 82.1% | 48.8% | 48.6% | 48.6% | 51.0% |
+| SL policy, 8-symmetry average | **49.7%** | 73.6% | **83.1%** | 47.9% | 49.8% | 49.3% | 52.5% |
+| RL policy, single pass | 48.5% | 72.6% | 81.8% | 46.7% | 48.7% | 48.2% | 50.8% |
+| *AlphaGo SL policy (13 layers, 192 filters)* | *57.0%* | | | | | | |
+
+The single-pass number is the one comparable to AlphaGo's 57.0%. The 8-symmetry average is a
+standard test-time augmentation and is reported separately. The gap to AlphaGo is expected:
+our network has about 4× fewer parameters and saw **4.2M training positions (15% of one epoch)**
+against AlphaGo's 340M steps, and accuracy was still rising when the 2-hour budget ran out (see
+the figure). The RL network predicts human moves slightly less well than the SL network it
+started from (48.5% vs 48.9%), as in AlphaGo, where RL also moves the policy away from human play.
+
+### 4.2 Playing strength without search
+
+Each policy plays its highest-probability legal move. Each player takes Black in half of the games.
+
+| Match | Result |
+|---|---|
+| SL policy vs GNU Go 3.8 (level 10) | **36 / 40 (90%)**; 18/20 as Black, 18/20 as White |
+| RL policy vs GNU Go 3.8 (level 10) | 28 / 40 (70%) |
+| Random legal moves vs SL policy | 0 / 10 (sanity check) |
+
+For reference, AlphaGo's SL policy *without search* won 11% against Pachi, a much stronger
+Monte-Carlo program than GNU Go (Pachi is rated 1298 Elo against GNU Go's 431 on the paper's scale).
+
+### 4.3 Stage 2: RL policy network
+
+![RL win rate](figures/rl_winrate.png)
+
+During training, the RL policy's win rate against the frozen SL policy, both *sampling* moves as
+in the paper, rose from 48% (iteration 1) to 58–59% (iterations 10–20). It was 53% at iteration 25,
+but each point uses only 64 games, so its 95% CI is about ±12 points. In a 100-game
+**greedy** head-to-head, however, the final RL policy won only **36 / 100** against the SL policy,
+and it beat GNU Go less often (70% vs 90%).
+
+Our reading: with 27 iterations (3,456 games, 0.3% of AlphaGo's 1.28M), REINFORCE improved the
+policy's *sampling* distribution, mainly by removing low-probability blunders. That is what the
+training objective rewards. It did not yet change the *argmax* move for the better. This is a
+negative result we report as is rather than hide. It is consistent with AlphaGo's own finding
+that the SL policy, not the RL policy, made the better prior for search. Silver et al. (2016)
+note that the SL policy network performed better in AlphaGo than the stronger RL policy network,
+presumably because humans select a diverse beam of promising moves whereas RL optimises for the
+single best move. Our search therefore also uses the SL policy for priors.
+
+### 4.4 Stage 3: value network
+
+![value MSE by phase](figures/value_mse_by_phase.png)
+
+Evaluated on 2,172 positions from 5% of the self-play games, held out by game:
+
+| Move number | 0–49 | 50–99 | 100–149 | 150–199 | 200–249 | 250–299 | 300+ | all | winner predicted |
+|---|---|---|---|---|---|---|---|---|---|
+| SL net value head (trained on KGS results) | 1.013 | 1.056 | 0.858 | 0.884 | 0.844 | 0.706 | 0.238 | 0.629 | 77.3% |
+| **Value network (self-play, this stage)** | 1.005 | 0.943 | 0.836 | 0.833 | 0.749 | 0.600 | 0.175 | **0.558** | **78.7%** |
+
+(MSE against z ∈ {−1, +1}; predicting 0 always gives 1.0.) As in Fig. 2b of the paper, error falls
+as the game progresses. The dedicated value network is better at every stage of the game, with an
+11% lower overall MSE. Training MSE (0.49) is below validation MSE (0.56), the mild overfitting
+expected from 7k games where AlphaGo used 30M. Opening positions are close to unpredictable for
+both networks.
+
+### 4.5 Stage 4: MCTS and Elo ratings
+
+![Elo](figures/elo.png)
+
+| Match (MCTS: 400 simulations per move, SL policy prior) | Result |
+|---|---|
+| MCTS + value network vs GNU Go | **38 / 40 (95%)**; 19/20 as Black, 19/20 as White |
+| MCTS + SL value head vs GNU Go | **24 / 24 (100%)** |
+H2H_ROWS
+
+ELO_TABLE
+
+Search turns a policy that already beats GNU Go 90% of the time into one that almost never
+loses. GNU Go resigned in 26 of the 38 games it lost to the main system. The SGF files of every game are in
+`eval/*/sgf/` and can be replayed in any Go viewer.
+
 
 ## 5. Discussion
 
-DISCUSSION
+**What reproduced.** The qualitative structure of AlphaGo's results holds at 19×19 on a
+laptop budget:
+1. A convolutional policy trained on strong human games already plays well: 90% against GNU Go
+   with no search at all.
+2. A value network trained on self-play positions from the SL → random → RL recipe beats the
+   value head learned from human game results at every stage of the game, and its error falls
+   steadily as the game progresses (Fig. 2b of the paper).
+3. Adding PUCT search on top of the networks gives the strongest agent (95–100% against GNU Go).
+4. The SL policy is a better search prior than the RL policy, matching the paper's remark.
+
+**What did not reproduce at this budget.** RL by policy gradient did not improve greedy play. AlphaGo
+ran 10,000 iterations of 128 games; we ran 27. The training-time win rate (sampling) rose to about
+58%, which suggests the method works but needs orders of magnitude more games. The full-length
+driver (`scripts/pipeline.sh`, about 30 h on this laptop) is included for a longer run.
+
+**Where the compute went.** About 2 h on the SL network, 0.5 h each on RL and value-data generation,
+0.3 h on value training, and about 1.5 h on evaluation (about 300 evaluation games, 144 of them against GNU Go,
+mostly run on the CPU in parallel with GPU training). Throughput on the M4 GPU: about 600 positions/s
+for training and about 3,000 positions/s for batched inference.
 
 ### Deviations from the paper and why
 - **Network size and training budget** are the dominant difference: 1M parameters trained for 2

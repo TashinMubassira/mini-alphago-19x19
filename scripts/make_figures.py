@@ -63,11 +63,14 @@ def fig_rl():
         fig, ax = plt.subplots(figsize=(6.4, 3.4))
         x = [r["iter"] for r in rows]
         y = [100 * r["win_rate_vs_sl"] for r in rows]
-        ax.plot(x, y, color=C1, marker="o", ms=3)
+        n = 64  # games per evaluation point (train_rl.py --eval-games in pipeline_fast.sh)
+        err = [196 * ((v / 100) * (1 - v / 100) / n) ** 0.5 for v in y]
+        ax.errorbar(x, y, yerr=err, color=C1, marker="o", ms=4, capsize=3, elinewidth=1)
         ax.axhline(50, color=INK2, lw=1, ls="--")
+        ax.set_ylim(25, 80)
         ax.set_xlabel("RL iteration (128 self-play games each)")
         ax.set_ylabel("win rate vs SL policy (%)")
-        ax.set_title("RL policy vs the SL policy it started from (128 sampled games per point)",
+        ax.set_title("RL policy vs the SL policy it started from (64 sampled games per point, 95% CI)",
                      loc="left", fontsize=10)
         fig.savefig(OUT / "rl_winrate.png")
         plt.close(fig)
@@ -105,7 +108,8 @@ def fig_value():
         y = [src.get(k, float("nan")) for k in keys]
         ax.plot(xs, y, color=c, marker="o", ms=4, label=name)
     ax.axhline(1.0, color=INK2, lw=1, ls="--")
-    ax.text(0, 1.02, "MSE of a constant 0 prediction", color=INK2, fontsize=8)
+    ax.text(len(keys) - 1, 1.03, "MSE of always predicting 0", color=INK2, fontsize=8, ha="right")
+    ax.set_ylim(0, 1.15)
     ax.set_xticks(list(xs), labels)
     ax.set_xlabel("move number of the evaluated position")
     ax.set_ylabel("MSE vs game outcome")
